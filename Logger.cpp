@@ -63,3 +63,18 @@ void Logger::log(const string& level, const string& message) {
         }
     }
 }
+void Logger::info(const string& message)
+{
+    log("INFO", message); 
+}
+
+void Logger::warn(const string& message)
+{
+    log("WARN", message);
+}
+
+void Logger::error(const string& message)
+{
+    log("ERROR", message);
+}
+
