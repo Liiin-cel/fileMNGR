@@ -28,3 +28,38 @@ using namespace std.chrono;
     }
 
 
+Logger::Logger(const string& filename, bool printToConsole)
+    : alsoPrintToConsole(printToConsole)
+{
+    logFile.open(filename, ios::app);
+    if (!logFile.is_open()) 
+    {
+        cerr << "[ERROR] Не удалось открыть файл лога: " << filename << "\n";
+    }
+}
+
+Logger::~Logger() 
+{
+        logFile.close();
+}
+
+void Logger::log(const string& level, const string& message) {
+    string line = "[" + currentTimestamp() + "] [" + level + "] " + message;
+
+    if (logFile.is_open()) 
+    {
+        logFile << line << "\n";
+        logFile.flush();
+    }
+
+    if (alsoPrintToConsole)
+    {
+        if (level == "ERROR")
+        {
+            cerr << line << "\n";
+        }
+        else {
+            cout << line << "\n";
+        }
+    }
+}
