@@ -13,3 +13,14 @@ struct AppConfig {
     string defaultSort = "name";
     map<string, string> sortRules;
 };
+
+class Config {
+public:
+    static AppConfig load(const string& filename);
+    static void save(const string& filename, const AppConfig& config);
+    static void saveDefault(const string& filename);
+
+private:
+    static string trim(const string& str);
+    static string toLower(const string& str);
+};
