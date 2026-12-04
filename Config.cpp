@@ -6,26 +6,32 @@
 
 using namespace std;
 
-string Config::trim(const string& str) {
+string Config::trim(const string& str) 
+{
     size_t first = str.find_first_not_of(" \t\r\n");
-    if (first == string::npos) {
+    if (first == string::npos) 
+    {
         return "";
     }
     size_t last = str.find_last_not_of(" \t\r\n");
     return str.substr(first, (last - first + 1));
 }
 
-string Config::toLower(const string& str) {
+string Config::toLower(const string& str) 
+{
     string result = str;
-    for (size_t i = 0; i < result.size(); ++i) {
+    for (size_t i = 0; i < result.size(); ++i) 
+    {
         result[i] = static_cast<char>(tolower(static_cast<unsigned char>(result[i])));
     }
     return result;
 }
 
-void Config::save(const string& filename, const AppConfig& config) {
+void Config::save(const string& filename, const AppConfig& config) 
+{
     ofstream file(filename);
-    if (!file.is_open()) {
+    if (!file.is_open()) 
+    {
         return;
     }
 
@@ -37,14 +43,16 @@ void Config::save(const string& filename, const AppConfig& config) {
 
     file << "# Правила сортировки по расширениям (формат: rule = .расширение:папка_назначения)\n";
     for (map<string, string>::const_iterator it = config.sortRules.begin();
-        it != config.sortRules.end(); ++it) {
+        it != config.sortRules.end(); ++it) 
+    {
         file << "rule = " << it->first << ":" << it->second << "\n";
     }
 
     file.close();
 }
 
-void Config::saveDefault(const string& filename) {
+void Config::saveDefault(const string& filename) 
+{
     AppConfig defaults;
     defaults.sortRules[".jpg"] = "Images";
     defaults.sortRules[".jpeg"] = "Images";
@@ -56,4 +64,72 @@ void Config::saveDefault(const string& filename) {
     defaults.sortRules[".mp4"] = "Video";
 
     save(filename, defaults);
+}
+
+AppConfig Config::load(const string& filename) 
+{
+    AppConfig config;
+    ifstream file(filename);
+    if (!file.is_open()) 
+    {
+        saveDefault(filename);
+        return config;
+    }
+
+    string line;
+    while (getline(file, line)) 
+    {
+        line = trim(line);
+        if (line.empty() || line[0] == '#') 
+        {
+            continue;
+        }
+
+        size_t eqPos = line.find('=');
+        if (eqPos == string::npos) 
+        {
+            continue;
+        }
+
+        string key = trim(line.substr(0, eqPos));
+        string value = trim(line.substr(eqPos + 1));
+
+        if (key == "root_path") 
+        {
+            config.rootPath = value;
+        }
+        else if (key == "log_file") 
+        {
+            config.logFile = value;
+        }
+        else if (key == "show_hidden") 
+        {
+            string lowerVal = toLower(value);
+            config.showHidden = (lowerVal == "true" || lowerVal == "1" || lowerVal == "yes");
+        }
+        else if (key == "default_sort") 
+        {
+            config.defaultSort = value;
+        }
+        else if (key == "rule") 
+        {
+            size_t colonPos = value.find(':');
+            if (colonPos != string::npos) 
+            {
+                string ext = toLower(trim(value.substr(0, colonPos)));
+                string folder = trim(value.substr(colonPos + 1));
+                if (!ext.empty() && !folder.empty()) 
+                {
+                    if (ext[0] != '.') 
+                    {
+                        ext = "." + ext;
+                    }
+                    config.sortRules[ext] = folder;
+                }
+            }
+        }
+    }
+
+    file.close();
+    return config;
 }
