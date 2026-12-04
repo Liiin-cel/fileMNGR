@@ -22,3 +22,38 @@ string Config::toLower(const string& str) {
     }
     return result;
 }
+
+void Config::save(const string& filename, const AppConfig& config) {
+    ofstream file(filename);
+    if (!file.is_open()) {
+        return;
+    }
+
+    file << "# Конфигурация файлового менеджера\n";
+    file << "root_path = " << config.rootPath << "\n";
+    file << "log_file = " << config.logFile << "\n";
+    file << "show_hidden = " << (config.showHidden ? "true" : "false") << "\n";
+    file << "default_sort = " << config.defaultSort << "\n\n";
+
+    file << "# Правила сортировки по расширениям (формат: rule = .расширение:папка_назначения)\n";
+    for (map<string, string>::const_iterator it = config.sortRules.begin();
+        it != config.sortRules.end(); ++it) {
+        file << "rule = " << it->first << ":" << it->second << "\n";
+    }
+
+    file.close();
+}
+
+void Config::saveDefault(const string& filename) {
+    AppConfig defaults;
+    defaults.sortRules[".jpg"] = "Images";
+    defaults.sortRules[".jpeg"] = "Images";
+    defaults.sortRules[".png"] = "Images";
+    defaults.sortRules[".pdf"] = "Documents";
+    defaults.sortRules[".txt"] = "Documents";
+    defaults.sortRules[".docx"] = "Documents";
+    defaults.sortRules[".mp3"] = "Audio";
+    defaults.sortRules[".mp4"] = "Video";
+
+    save(filename, defaults);
+}
