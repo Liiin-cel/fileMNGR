@@ -1,4 +1,4 @@
-
+/*правка ошибок*/
 #include "Logger.hpp"
 
 #include <chrono>
@@ -7,8 +7,8 @@
 #include <iostream>
 #include <sstream>
 using namespace std;
-using timepoint=   std::chrono::time_point<std::chrono::high_resolution_clock>
-using namespace std.chrono;
+using timepoint = std::chrono::system_clock::time_point;
+using namespace std::chrono;
 
     // функция для метк
     string currentTimestamp() {
