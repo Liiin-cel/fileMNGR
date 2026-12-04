@@ -62,10 +62,14 @@ void Config::saveDefault(const string& filename)
     defaults.sortRules[".docx"] = "Documents";
     defaults.sortRules[".mp3"] = "Audio";
     defaults.sortRules[".mp4"] = "Video";
+    defaults.sortRules[".zip"] = "Archives";
+    defaults.sortRules[".rar"] = "Archives";
+    defaults.sortRules[".7z"] = "Archives";
+    defaults.sortRules[".tar"] = "Archives";
+    defaults.sortRules[".gz"] = "Archives";
 
     save(filename, defaults);
 }
-
 AppConfig Config::load(const string& filename) 
 {
     AppConfig config;
