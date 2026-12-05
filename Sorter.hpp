@@ -16,4 +16,8 @@ class Sorter {
 public:
     static SortStats sortDirectory(const AppConfig& config, Logger& logger);
 
+private:
+    static bool isHidden(const std::string& pathStr);
+    static std::string toLowerExtension(const std::string& ext);
+    static std::string buildUniqueTargetPath(const std::string& targetDir, const std::string& filename);
 };
