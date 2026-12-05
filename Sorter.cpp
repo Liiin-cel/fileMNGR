@@ -45,3 +45,47 @@ string Sorter::buildUniqueTargetPath(const string& targetDir, const string& file
         }
     }
 }
+
+SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger) {
+    SortStats stats;
+    error_code ec;
+
+    fs::path root(config.rootPath);
+    if (!fs::exists(root, ec) || !fs::is_directory(root, ec)) {
+        logger.error("Корневая папка не найдена или не является директорией: " + config.rootPath);
+        stats.errors++;
+        return stats;
+    }
+
+    logger.info("Запуск сортировки в директории: " + config.rootPath);
+
+    for (fs::directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
+        it != end; it.increment(ec)) {
+        if (ec) {
+            logger.warn("Ошибка при чтении элемента директории: " + ec.message());
+            stats.errors++;
+            ec.clear();
+            continue;
+        }
+
+        const fs::directory_entry& entry = *it;
+        string entryPathStr = entry.path().string();
+
+        if (!config.showHidden && isHidden(entryPathStr)) {
+            stats.skipped++;
+            continue;
+        }
+
+        if (!entry.is_regular_file(ec)) {
+            stats.skipped++;
+            continue;
+        }
+
+        stats.scanned++;
+
+        string ext = toLowerExtension(entry.path().extension().string());
+        map<string, string>::const_iterator ruleIt = config.sortRules.find(ext);
+        if (ruleIt == config.sortRules.end()) {
+            stats.skipped++;
+            continue;
+        }
