@@ -1,5 +1,7 @@
 #include "Controller.hpp"
 
+#include <sstream>
+
 Controller::Controller(const std::string& configPath)
     : configPath_(configPath),
     config_(Config::load(configPath)),
@@ -45,14 +47,27 @@ CommandResult Controller::execute(ActionType action, const std::string& arg)
 
 CommandResult Controller::handleShowConfig()
 {
-    //  вывод текущей конфигурации
-    return CommandResult{ false, false, "Не реализовано" };
+    std::ostringstream out;
+    out << "Текущая конфигурация:\n"
+        << "  root_path    = " << config_.rootPath << "\n"
+        << "  log_file     = " << config_.logFile << "\n"
+        << "  show_hidden  = " << (config_.showHidden ? "true" : "false") << "\n"
+        << "  default_sort = " << config_.defaultSort << "\n"
+        << "  правил       = " << config_.sortRules.size();
+
+    for (const auto& rule : config_.sortRules)
+    {
+        out << "\n    " << rule.first << " -> " << rule.second;
+    }
+
+    return CommandResult{ true, false, out.str() };
 }
 
 CommandResult Controller::handleReloadConfig()
 {
-    // перезагрузка конфигурации из файла
-    return CommandResult{ false, false, "Не реализовано" };
+    config_ = Config::load(configPath_);
+    logger_.info("Конфигурация перезагружена из: " + configPath_);
+    return CommandResult{ true, false, "Конфигурация обновлена" };
 }
 
 CommandResult Controller::handleRunSort()
@@ -64,14 +79,14 @@ CommandResult Controller::handleRunSort()
 CommandResult Controller::handleListDir(const std::string& targetPath)
 {
     (void)targetPath;
-    //  просмотр содержимого директории
+    // просмотр содержимого директории
     return CommandResult{ false, false, "Не реализовано" };
 }
 
 CommandResult Controller::handleChangeDir(const std::string& targetPath)
 {
     (void)targetPath;
-    //смена текущей директории
+    // смена текущей директории
     return CommandResult{ false, false, "Не реализовано" };
 }
 
