@@ -1,6 +1,21 @@
 #include "Controller.hpp"
 
+#include <algorithm>
+#include <filesystem>
 #include <sstream>
+#include <system_error>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
+namespace fs = std::filesystem;
 
 Controller::Controller(const std::string& configPath)
     : configPath_(configPath),
@@ -89,16 +104,90 @@ CommandResult Controller::handleRunSort()
 
 CommandResult Controller::handleListDir(const std::string& targetPath)
 {
-    (void)targetPath;
-    // просмотр содержимого директории
-    return CommandResult{ false, false, "Не реализовано" };
+    std::string dirStr = targetPath.empty() ? config_.rootPath : targetPath;
+    std::error_code ec;
+    fs::path dirPath(dirStr);
+
+    if (!fs::exists(dirPath, ec) || !fs::is_directory(dirPath, ec))
+    {
+        logger_.warn("Попытка просмотра несуществующей директории: " + dirStr);
+        return CommandResult{ false, false, "Директория не найдена: " + dirStr };
+    }
+
+    CommandResult res;
+    res.ok = true;
+
+    for (fs::directory_iterator it(dirPath, fs::directory_options::skip_permission_denied, ec), end;
+        it != end; it.increment(ec))
+    {
+        if (ec)
+        {
+            ec.clear();
+            continue;
+        }
+
+        const fs::directory_entry& entry = *it;
+        std::string name = entry.path().filename().string();
+        bool hidden = (!name.empty() && name[0] == '.');
+
+#ifdef _WIN32
+        DWORD attrs = GetFileAttributesA(entry.path().string().c_str());
+        if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_HIDDEN) != 0)
+        {
+            hidden = true;
+        }
+#endif
+
+        if (!config_.showHidden && hidden)
+        {
+            continue;
+        }
+
+        DirEntryInfo info;
+        info.name = name;
+        info.isDirectory = entry.is_directory(ec);
+        info.isHidden = hidden;
+        ec.clear();
+
+        res.entries.push_back(info);
+    }
+
+    std::sort(res.entries.begin(), res.entries.end(), [](const DirEntryInfo& a, const DirEntryInfo& b) {
+        if (a.isDirectory != b.isDirectory)
+        {
+            return a.isDirectory > b.isDirectory;
+        }
+        return a.name < b.name;
+        });
+
+    res.message = "Содержимое директории: " + fs::weakly_canonical(dirPath, ec).string();
+    return res;
 }
 
 CommandResult Controller::handleChangeDir(const std::string& targetPath)
 {
-    (void)targetPath;
-    // смена текущей директории
-    return CommandResult{ false, false, "Не реализовано" };
+    if (targetPath.empty())
+    {
+        return CommandResult{ false, false, "Не указан путь для перехода" };
+    }
+
+    std::error_code ec;
+    fs::path base(config_.rootPath);
+    fs::path nextPath = fs::path(targetPath).is_absolute()
+        ? fs::path(targetPath)
+        : (base / targetPath);
+
+    if (!fs::exists(nextPath, ec) || !fs::is_directory(nextPath, ec))
+    {
+        logger_.warn("Не удалось сменить директорию на: " + nextPath.string());
+        return CommandResult{ false, false, "Папка не существует: " + nextPath.string() };
+    }
+
+    fs::path normalized = fs::weakly_canonical(nextPath, ec);
+    config_.rootPath = ec ? nextPath.lexically_normal().string() : normalized.string();
+
+    logger_.info("Текущая директория изменена на: " + config_.rootPath);
+    return CommandResult{ true, false, "Текущая директория: " + config_.rootPath };
 }
 
 CommandResult Controller::handleToggleHidden()
