@@ -1,0 +1,59 @@
+#pragma once
+
+#include "Config.hpp"
+#include "Logger.hpp"
+#include "Sorter.hpp"
+
+#include <string>
+#include <vector>
+
+enum class ActionType
+{
+    ShowConfig,
+    ReloadConfig,
+    RunSort,
+    ListDir,
+    ChangeDir,
+    ToggleHidden,
+    Exit
+};
+
+struct DirEntryInfo
+{
+    std::string name;
+    bool isDirectory = false;
+    bool isHidden = false;
+};
+
+struct CommandResult
+{
+    bool ok = true;
+    bool shouldExit = false;
+    std::string message;
+    std::vector<DirEntryInfo> entries;
+    SortStats sortStats;
+};
+
+class Controller
+{
+public:
+    Controller(const std::string& configPath);
+
+    bool isRunning() const;
+    const AppConfig& getConfig() const;
+    CommandResult execute(ActionType action, const std::string& arg = "");
+
+private:
+    std::string configPath_;
+    AppConfig config_;
+    Logger logger_;
+    bool running_ = true;
+
+    CommandResult handleShowConfig();
+    CommandResult handleReloadConfig();
+    CommandResult handleRunSort();
+    CommandResult handleListDir(const std::string& targetPath);
+    CommandResult handleChangeDir(const std::string& targetPath);
+    CommandResult handleToggleHidden();
+    CommandResult handleExit();
+};
