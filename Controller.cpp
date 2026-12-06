@@ -72,8 +72,19 @@ CommandResult Controller::handleReloadConfig()
 
 CommandResult Controller::handleRunSort()
 {
-    // запуск сортировки через Sorter
-    return CommandResult{ false, false, "Не реализовано" };
+    SortStats stats = Sorter::sortDirectory(config_, logger_);
+
+    std::ostringstream out;
+    out << "Сортировка завершена. Проверено: " << stats.scanned
+        << ", перемещено: " << stats.moved
+        << ", пропущено: " << stats.skipped
+        << ", ошибок: " << stats.errors;
+
+    CommandResult res;
+    res.ok = (stats.errors == 0);
+    res.message = out.str();
+    res.sortStats = stats;
+    return res;
 }
 
 CommandResult Controller::handleListDir(const std::string& targetPath)
@@ -92,8 +103,10 @@ CommandResult Controller::handleChangeDir(const std::string& targetPath)
 
 CommandResult Controller::handleToggleHidden()
 {
-    // переключение отображения скрытых файлов
-    return CommandResult{ false, false, "Не реализовано" };
+    config_.showHidden = !config_.showHidden;
+    std::string state = config_.showHidden ? "включён" : "выключен";
+    logger_.info("Показ скрытых файлов " + state);
+    return CommandResult{ true, false, "Показ скрытых файлов " + state };
 }
 
 CommandResult Controller::handleExit()
