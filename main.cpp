@@ -5,15 +5,14 @@
 
 int main() {
     AppConfig cfg = Config::load("Config.txt");
-    cfg.rootPath = "test_sort";
-
     Logger logger(cfg.logFile);
+
     SortStats stats = Sorter::sortDirectory(cfg, logger);
 
-    std::cout << "Scanned: " << stats.scanned
-        << ", Moved: " << stats.moved
-        << ", Skipped: " << stats.skipped
-        << ", Errors: " << stats.errors << "\n";
+    std::cout << "Проверено: " << stats.scanned
+              << ", перемещено: " << stats.moved
+              << ", пропущено: " << stats.skipped
+              << ", ошибок: " << stats.errors << "\n";
 
     return 0;
 }

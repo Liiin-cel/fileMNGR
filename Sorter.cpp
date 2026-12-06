@@ -2,9 +2,14 @@
 
 #include <cctype>
 #include <filesystem>
+#include <map>
+#include <string>
 #include <system_error>
 
 #ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -12,12 +17,11 @@
 #endif
 
 namespace fs = std::filesystem;
-using namespace std;
 
-bool Sorter::isHidden(const string& pathStr)
+bool Sorter::isHidden(const std::string& pathStr)
 {
     fs::path p(pathStr);
-    string name = p.filename().string();
+    std::string name = p.filename().string();
     if (!name.empty() && name[0] == '.')
     {
         return true;
@@ -34,9 +38,9 @@ bool Sorter::isHidden(const string& pathStr)
     return false;
 }
 
-string Sorter::toLowerExtension(const string& ext)
+std::string Sorter::toLowerExtension(const std::string& ext)
 {
-    string lower = ext;
+    std::string lower = ext;
     for (size_t i = 0; i < lower.size(); ++i)
     {
         lower[i] = static_cast<char>(tolower(static_cast<unsigned char>(lower[i])));
@@ -44,7 +48,7 @@ string Sorter::toLowerExtension(const string& ext)
     return lower;
 }
 
-string Sorter::buildUniqueTargetPath(const string& targetDir, const string& filename)
+std::string Sorter::buildUniqueTargetPath(const std::string& targetDir, const std::string& filename)
 {
     fs::path dirPath(targetDir);
     fs::path candidate = dirPath / filename;
@@ -55,12 +59,12 @@ string Sorter::buildUniqueTargetPath(const string& targetDir, const string& file
     }
 
     fs::path basePath(filename);
-    string stem = basePath.stem().string();
-    string ext = basePath.extension().string();
+    std::string stem = basePath.stem().string();
+    std::string ext = basePath.extension().string();
 
     for (size_t counter = 1;; ++counter)
     {
-        string nextName = stem + "_" + to_string(counter) + ext;
+        std::string nextName = stem + "_" + std::to_string(counter) + ext;
         fs::path nextCandidate = dirPath / nextName;
         if (!fs::exists(nextCandidate))
         {
@@ -72,7 +76,7 @@ string Sorter::buildUniqueTargetPath(const string& targetDir, const string& file
 SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger)
 {
     SortStats stats;
-    error_code ec;
+    std::error_code ec;
 
     fs::path root(config.rootPath);
     if (!fs::exists(root, ec) || !fs::is_directory(root, ec))
@@ -96,7 +100,7 @@ SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger)
         }
 
         const fs::directory_entry& entry = *it;
-        string entryPathStr = entry.path().string();
+        std::string entryPathStr = entry.path().string();
 
         if (!config.showHidden && isHidden(entryPathStr))
         {
@@ -112,17 +116,17 @@ SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger)
 
         stats.scanned++;
 
-        string ext = toLowerExtension(entry.path().extension().string());
-        map<string, string>::const_iterator ruleIt = config.sortRules.find(ext);
+        std::string ext = toLowerExtension(entry.path().extension().string());
+        std::map<std::string, std::string>::const_iterator ruleIt = config.sortRules.find(ext);
         if (ruleIt == config.sortRules.end())
         {
             stats.skipped++;
             continue;
         }
 
-        string filename = entry.path().filename().string();
-        string targetName = ruleIt->second;
-        string targetLower = toLowerExtension(targetName);
+        std::string filename = entry.path().filename().string();
+        std::string targetName = ruleIt->second;
+        std::string targetLower = toLowerExtension(targetName);
         if (targetLower == "skip")
         {
             stats.skipped++;
@@ -142,7 +146,7 @@ SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger)
             }
         }
 
-        string destinationStr = buildUniqueTargetPath(targetFolder.string(), filename);
+        std::string destinationStr = buildUniqueTargetPath(targetFolder.string(), filename);
         fs::path destinationPath(destinationStr);
 
         fs::rename(entry.path(), destinationPath, ec);
@@ -169,10 +173,10 @@ SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger)
     }
 
     logger.info(
-        "Сортировка завершена. Проверено: " + to_string(stats.scanned) +
-        ", перемещено: " + to_string(stats.moved) +
-        ", пропущено: " + to_string(stats.skipped) +
-        ", ошибок: " + to_string(stats.errors)
+        "Сортировка завершена. Проверено: " + std::to_string(stats.scanned) +
+        ", перемещено: " + std::to_string(stats.moved) +
+        ", пропущено: " + std::to_string(stats.skipped) +
+        ", ошибок: " + std::to_string(stats.errors)
     );
 
     return stats;
