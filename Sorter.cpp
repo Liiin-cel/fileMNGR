@@ -120,7 +120,17 @@ SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger)
             continue;
         }
 
-        fs::path targetFolder = root / ruleIt->second;
+        string filename = entry.path().filename().string();
+        string targetName = ruleIt->second;
+        string targetLower = toLowerExtension(targetName);
+        if (targetLower == "skip")
+        {
+            stats.skipped++;
+            logger.info("Пропущен файл '" + filename + "' (отключено правилом для расширения '" + ext + "')");
+            continue;
+        }
+
+        fs::path targetFolder = root / targetName;
         if (!fs::exists(targetFolder, ec))
         {
             if (!fs::create_directories(targetFolder, ec))
@@ -132,7 +142,6 @@ SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger)
             }
         }
 
-        string filename = entry.path().filename().string();
         string destinationStr = buildUniqueTargetPath(targetFolder.string(), filename);
         fs::path destinationPath(destinationStr);
 
@@ -156,7 +165,7 @@ SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger)
         }
 
         stats.moved++;
-        logger.info("Перемещён файл '" + filename + "' -> '" + ruleIt->second + "'");
+        logger.info("Перемещён файл '" + filename + "' -> '" + targetName + "'");
     }
 
     logger.info(
