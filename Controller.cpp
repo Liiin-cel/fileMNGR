@@ -1,6 +1,7 @@
 #include "Controller.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <sstream>
 #include <system_error>
@@ -16,6 +17,40 @@
 #endif
 
 namespace fs = std::filesystem;
+
+namespace
+{
+    std::string trimCopy(const std::string& str)
+    {
+        size_t first = str.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos)
+        {
+            return "";
+        }
+        size_t last = str.find_last_not_of(" \t\r\n");
+        return str.substr(first, (last - first + 1));
+    }
+
+    std::string toLowerCopy(const std::string& str)
+    {
+        std::string out = str;
+        for (size_t i = 0; i < out.size(); ++i)
+        {
+            out[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(out[i])));
+        }
+        return out;
+    }
+
+    std::string normalizeExt(const std::string& rawExt)
+    {
+        std::string ext = toLowerCopy(trimCopy(rawExt));
+        if (!ext.empty() && ext[0] != '.')
+        {
+            ext = "." + ext;
+        }
+        return ext;
+    }
+} 
 
 Controller::Controller(const std::string& configPath)
     : configPath_(configPath),
@@ -44,6 +79,12 @@ CommandResult Controller::execute(ActionType action, const std::string& arg)
         return handleShowConfig();
     case ActionType::ReloadConfig:
         return handleReloadConfig();
+    case ActionType::SaveConfig:
+        return handleSaveConfig();
+    case ActionType::SetRule:
+        return handleSetRule(arg);
+    case ActionType::RemoveRule:
+        return handleRemoveRule(arg);
     case ActionType::RunSort:
         return handleRunSort();
     case ActionType::ListDir:
@@ -83,6 +124,52 @@ CommandResult Controller::handleReloadConfig()
     config_ = Config::load(configPath_);
     logger_.info("Конфигурация перезагружена из: " + configPath_);
     return CommandResult{ true, false, "Конфигурация обновлена" };
+}
+
+CommandResult Controller::handleSaveConfig()
+{
+    Config::save(configPath_, config_);
+    logger_.info("Конфигурация сохранена в: " + configPath_);
+    return CommandResult{ true, false, "Конфигурация сохранена в " + configPath_ };
+}
+
+CommandResult Controller::handleSetRule(const std::string& arg)
+{
+    size_t colonPos = arg.find(':');
+    if (colonPos == std::string::npos)
+    {
+        return CommandResult{ false, false, "Формат правила: .расширение:папка_или_skip" };
+    }
+
+    std::string ext = normalizeExt(arg.substr(0, colonPos));
+    std::string target = trimCopy(arg.substr(colonPos + 1));
+
+    if (ext.empty() || ext == "." || target.empty())
+    {
+        return CommandResult{ false, false, "Некорректное правило. Укажите расширение и цель" };
+    }
+
+    config_.sortRules[ext] = target;
+    logger_.info("Задано правило сортировки: " + ext + " -> " + target);
+    return CommandResult{ true, false, "Правило сохранено в памяти: " + ext + " -> " + target };
+}
+
+CommandResult Controller::handleRemoveRule(const std::string& arg)
+{
+    std::string ext = normalizeExt(arg);
+    if (ext.empty() || ext == ".")
+    {
+        return CommandResult{ false, false, "Укажите расширение для удаления правила" };
+    }
+
+    size_t erased = config_.sortRules.erase(ext);
+    if (erased == 0)
+    {
+        return CommandResult{ false, false, "Правило для расширения не найдено: " + ext };
+    }
+
+    logger_.info("Удалено правило сортировки для расширения: " + ext);
+    return CommandResult{ true, false, "Удалено правило для " + ext };
 }
 
 CommandResult Controller::handleRunSort()
