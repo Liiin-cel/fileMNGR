@@ -1,73 +1,12 @@
 #include "Config.hpp"
+#include "PathUtils.hpp"
 
-#include <algorithm>
-#include <cctype>
 #include <fstream>
 
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-
-namespace
-{
-    std::wstring toWidePath(const std::string& text)
-    {
-        if (text.empty())
-        {
-            return L"";
-        }
-        int len = MultiByteToWideChar(
-            CP_UTF8,
-            MB_ERR_INVALID_CHARS,
-            text.data(),
-            static_cast<int>(text.size()),
-            nullptr,
-            0
-        );
-        UINT cp = CP_UTF8;
-        DWORD flags = MB_ERR_INVALID_CHARS;
-        if (len <= 0)
-        {
-            cp = CP_ACP;
-            flags = 0;
-            len = MultiByteToWideChar(
-                cp,
-                flags,
-                text.data(),
-                static_cast<int>(text.size()),
-                nullptr,
-                0
-            );
-        }
-        if (len <= 0)
-        {
-            return std::wstring(text.begin(), text.end());
-        }
-        std::wstring out(static_cast<size_t>(len), L'\0');
-        MultiByteToWideChar(
-            cp,
-            flags,
-            text.data(),
-            static_cast<int>(text.size()),
-            &out[0],
-            len
-        );
-        return out;
-    }
-}
-#endif
-
-using namespace std;
-
-string Config::trim(const string& str)
+std::string Config::trim(const std::string& str)
 {
     size_t first = str.find_first_not_of(" \t\r\n");
-    if (first == string::npos)
+    if (first == std::string::npos)
     {
         return "";
     }
@@ -75,23 +14,14 @@ string Config::trim(const string& str)
     return str.substr(first, (last - first + 1));
 }
 
-string Config::toLower(const string& str)
+std::string Config::toLower(const std::string& str)
 {
-    string result = str;
-    for (size_t i = 0; i < result.size(); ++i)
-    {
-        result[i] = static_cast<char>(tolower(static_cast<unsigned char>(result[i])));
-    }
-    return result;
+    return PathUtils::toLowerAscii(str);
 }
 
-void Config::save(const string& filename, const AppConfig& config)
+void Config::save(const std::string& filename, const AppConfig& config)
 {
-#ifdef _WIN32
-    ofstream file(toWidePath(filename));
-#else
-    ofstream file(filename);
-#endif
+    std::ofstream file(PathUtils::makePath(filename));
     if (!file.is_open())
     {
         return;
@@ -104,24 +34,54 @@ void Config::save(const string& filename, const AppConfig& config)
     file << "default_sort = " << config.defaultSort << "\n\n";
 
     file << "# Правила сортировки по расширениям (формат: rule = .расширение:папка_назначения)\n";
-    for (map<string, string>::const_iterator it = config.sortRules.begin();
+    for (std::map<std::string, std::string>::const_iterator it = config.sortRules.begin();
         it != config.sortRules.end(); ++it)
     {
         file << "rule = " << it->first << ":" << it->second << "\n";
     }
 
+    if (!config.nameRules.empty())
+    {
+        file << "\n# Правила сортировки по фрагменту имени (формат: name_rule = фрагмент:папка_или_skip)\n";
+        for (std::map<std::string, std::string>::const_iterator it = config.nameRules.begin();
+            it != config.nameRules.end(); ++it)
+        {
+            file << "name_rule = " << it->first << ":" << it->second << "\n";
+        }
+    }
+
     file.close();
 }
 
-void Config::saveDefault(const string& filename)
+void Config::saveDefault(const std::string& filename)
 {
     AppConfig defaults;
+
+
+    defaults.sortRules[".pdf"] = "PDF";
+    defaults.sortRules[".doc"] = "Word";
+    defaults.sortRules[".docx"] = "Word";
+    defaults.sortRules[".xls"] = "Excel";
+    defaults.sortRules[".xlsx"] = "Excel";
+    defaults.sortRules[".txt"] = "Documents";
+    defaults.sortRules[".md"] = "Markdown";
+
+    defaults.sortRules[".cpp"] = "SourceCode";
+    defaults.sortRules[".cxx"] = "SourceCode";
+    defaults.sortRules[".cc"] = "SourceCode";
+    defaults.sortRules[".c"] = "SourceCode";
+    defaults.sortRules[".hpp"] = "SourceCode";
+    defaults.sortRules[".hxx"] = "SourceCode";
+    defaults.sortRules[".h"] = "SourceCode";
+
+    defaults.sortRules[".obj"] = "BuildArtifacts";
+    defaults.sortRules[".o"] = "BuildArtifacts";
+    defaults.sortRules[".exe"] = "Executables";
+
     defaults.sortRules[".jpg"] = "Images";
     defaults.sortRules[".jpeg"] = "Images";
     defaults.sortRules[".png"] = "Images";
-    defaults.sortRules[".pdf"] = "Documents";
-    defaults.sortRules[".txt"] = "Documents";
-    defaults.sortRules[".docx"] = "Documents";
+    defaults.sortRules[".gif"] = "Images";
     defaults.sortRules[".mp3"] = "Audio";
     defaults.sortRules[".mp4"] = "Video";
     defaults.sortRules[".zip"] = "Archives";
@@ -133,22 +93,18 @@ void Config::saveDefault(const string& filename)
     save(filename, defaults);
 }
 
-AppConfig Config::load(const string& filename)
+AppConfig Config::load(const std::string& filename)
 {
     AppConfig config;
-#ifdef _WIN32
-    ifstream file(toWidePath(filename));
-#else
-    ifstream file(filename);
-#endif
+    std::ifstream file(PathUtils::makePath(filename));
     if (!file.is_open())
     {
         saveDefault(filename);
         return config;
     }
 
-    string line;
-    while (getline(file, line))
+    std::string line;
+    while (std::getline(file, line))
     {
         line = trim(line);
         if (line.empty() || line[0] == '#')
@@ -157,13 +113,13 @@ AppConfig Config::load(const string& filename)
         }
 
         size_t eqPos = line.find('=');
-        if (eqPos == string::npos)
+        if (eqPos == std::string::npos)
         {
             continue;
         }
 
-        string key = trim(line.substr(0, eqPos));
-        string value = trim(line.substr(eqPos + 1));
+        std::string key = trim(line.substr(0, eqPos));
+        std::string value = trim(line.substr(eqPos + 1));
 
         if (key == "root_path")
         {
@@ -175,7 +131,7 @@ AppConfig Config::load(const string& filename)
         }
         else if (key == "show_hidden")
         {
-            string lowerVal = toLower(value);
+            std::string lowerVal = toLower(value);
             config.showHidden = (lowerVal == "true" || lowerVal == "1" || lowerVal == "yes");
         }
         else if (key == "default_sort")
@@ -185,10 +141,10 @@ AppConfig Config::load(const string& filename)
         else if (key == "rule")
         {
             size_t colonPos = value.find(':');
-            if (colonPos != string::npos)
+            if (colonPos != std::string::npos)
             {
-                string ext = toLower(trim(value.substr(0, colonPos)));
-                string folder = trim(value.substr(colonPos + 1));
+                std::string ext = toLower(trim(value.substr(0, colonPos)));
+                std::string folder = trim(value.substr(colonPos + 1));
                 if (!ext.empty() && !folder.empty())
                 {
                     if (ext[0] != '.')
@@ -196,6 +152,19 @@ AppConfig Config::load(const string& filename)
                         ext = "." + ext;
                     }
                     config.sortRules[ext] = folder;
+                }
+            }
+        }
+        else if (key == "name_rule")
+        {
+            size_t colonPos = value.find(':');
+            if (colonPos != std::string::npos)
+            {
+                std::string fragment = trim(value.substr(0, colonPos));
+                std::string folder = trim(value.substr(colonPos + 1));
+                if (!fragment.empty() && !folder.empty())
+                {
+                    config.nameRules[fragment] = folder;
                 }
             }
         }
