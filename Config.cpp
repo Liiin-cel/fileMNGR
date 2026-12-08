@@ -16,7 +16,7 @@ std::string Config::trim(const std::string& str)
 
 std::string Config::toLower(const std::string& str)
 {
-    return PathUtils::toLowerAscii(str);
+    return PathUtils::toLowerUtf8(str);
 }
 
 void Config::save(const std::string& filename, const AppConfig& config)
@@ -56,7 +56,6 @@ void Config::save(const std::string& filename, const AppConfig& config)
 void Config::saveDefault(const std::string& filename)
 {
     AppConfig defaults;
-
 
     defaults.sortRules[".pdf"] = "PDF";
     defaults.sortRules[".doc"] = "Word";
@@ -143,7 +142,7 @@ AppConfig Config::load(const std::string& filename)
             size_t colonPos = value.find(':');
             if (colonPos != std::string::npos)
             {
-                std::string ext = toLower(trim(value.substr(0, colonPos)));
+                std::string ext = PathUtils::toLowerAscii(trim(value.substr(0, colonPos)));
                 std::string folder = trim(value.substr(colonPos + 1));
                 if (!ext.empty() && !folder.empty())
                 {
@@ -160,7 +159,7 @@ AppConfig Config::load(const std::string& filename)
             size_t colonPos = value.find(':');
             if (colonPos != std::string::npos)
             {
-                std::string fragment = trim(value.substr(0, colonPos));
+                std::string fragment = toLower(trim(value.substr(0, colonPos)));
                 std::string folder = trim(value.substr(colonPos + 1));
                 if (!fragment.empty() && !folder.empty())
                 {

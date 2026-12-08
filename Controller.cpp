@@ -76,6 +76,8 @@ CommandResult Controller::execute(ActionType action, const std::string& arg)
         return handleRemoveNameRule(arg);
     case ActionType::RunSort:
         return handleRunSort();
+    case ActionType::PreviewSort:
+        return handlePreviewSort();
     case ActionType::ListDir:
         return handleListDir(arg);
     case ActionType::ChangeDir:
@@ -175,7 +177,7 @@ CommandResult Controller::handleSetNameRule(const std::string& arg)
         return CommandResult{ false, false, "Формат правила: фрагмент:папка_или_skip" };
     }
 
-    std::string fragment = trimCopy(arg.substr(0, colonPos));
+    std::string fragment = PathUtils::toLowerUtf8(trimCopy(arg.substr(0, colonPos)));
     std::string target = trimCopy(arg.substr(colonPos + 1));
 
     if (fragment.empty() || target.empty())
@@ -190,7 +192,7 @@ CommandResult Controller::handleSetNameRule(const std::string& arg)
 
 CommandResult Controller::handleRemoveNameRule(const std::string& arg)
 {
-    std::string fragment = trimCopy(arg);
+    std::string fragment = PathUtils::toLowerUtf8(trimCopy(arg));
     if (fragment.empty())
     {
         return CommandResult{ false, false, "Укажите фрагмент имени для удаления правила" };
@@ -208,11 +210,28 @@ CommandResult Controller::handleRemoveNameRule(const std::string& arg)
 
 CommandResult Controller::handleRunSort()
 {
-    SortStats stats = Sorter::sortDirectory(config_, logger_);
+    SortStats stats = Sorter::sortDirectory(config_, logger_, false);
 
     std::ostringstream out;
     out << "Сортировка завершена. Проверено: " << stats.scanned
         << ", перемещено: " << stats.moved
+        << ", пропущено: " << stats.skipped
+        << ", ошибок: " << stats.errors;
+
+    CommandResult res;
+    res.ok = (stats.errors == 0);
+    res.message = out.str();
+    res.sortStats = stats;
+    return res;
+}
+
+CommandResult Controller::handlePreviewSort()
+{
+    SortStats stats = Sorter::sortDirectory(config_, logger_, true);
+
+    std::ostringstream out;
+    out << "[DRY-RUN] Предпросмотр завершён (файлы не перемещались). Проверено: " << stats.scanned
+        << ", к перемещению: " << stats.moved
         << ", пропущено: " << stats.skipped
         << ", ошибок: " << stats.errors;
 
@@ -277,6 +296,12 @@ CommandResult Controller::handleListDir(const std::string& targetPath)
         if (a.isDirectory != b.isDirectory)
         {
             return a.isDirectory > b.isDirectory;
+        }
+        std::wstring wa = PathUtils::toLowerWide(PathUtils::makePath(a.name).wstring());
+        std::wstring wb = PathUtils::toLowerWide(PathUtils::makePath(b.name).wstring());
+        if (wa != wb)
+        {
+            return wa < wb;
         }
         return a.name < b.name;
         });

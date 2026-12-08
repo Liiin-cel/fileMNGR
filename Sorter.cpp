@@ -79,7 +79,7 @@ std::string Sorter::buildUniqueTargetPath(const std::string& targetDir, const st
     }
 }
 
-SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger)
+SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger, bool dryRun)
 {
     SortStats stats;
     std::error_code ec;
@@ -92,7 +92,14 @@ SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger)
         return stats;
     }
 
-    logger.info("Запуск сортировки в директории: " + config.rootPath);
+    if (dryRun)
+    {
+        logger.info("[DRY-RUN] Предпросмотр сортировки в директории: " + config.rootPath);
+    }
+    else
+    {
+        logger.info("Запуск сортировки в директории: " + config.rootPath);
+    }
 
     for (fs::directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
         it != end; it.increment(ec))
@@ -157,11 +164,25 @@ SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger)
             continue;
         }
 
-        std::string targetLower = toLowerExtension(targetName);
+        std::string targetLower = PathUtils::toLowerUtf8(targetName);
         if (targetLower == "skip")
         {
             stats.skipped++;
-            logger.info("Пропущен файл '" + filename + "' (отключено правилом по " + matchedBy + ")");
+            if (dryRun)
+            {
+                logger.info("[DRY-RUN] Пропуск файла '" + filename + "' (отключено правилом по " + matchedBy + ")");
+            }
+            else
+            {
+                logger.info("Пропущен файл '" + filename + "' (отключено правилом по " + matchedBy + ")");
+            }
+            continue;
+        }
+
+        if (dryRun)
+        {
+            stats.moved++;
+            logger.info("[DRY-RUN] Перемещение файла '" + filename + "' -> '" + targetName + "' (по " + matchedBy + ")");
             continue;
         }
 
@@ -203,8 +224,9 @@ SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger)
         logger.info("Перемещён файл '" + filename + "' -> '" + targetName + "'");
     }
 
+    std::string prefix = dryRun ? "[DRY-RUN] Предпросмотр завершён." : "Сортировка завершена.";
     logger.info(
-        "Сортировка завершена. Проверено: " + std::to_string(stats.scanned) +
+        prefix + " Проверено: " + std::to_string(stats.scanned) +
         ", перемещено: " + std::to_string(stats.moved) +
         ", пропущено: " + std::to_string(stats.skipped) +
         ", ошибок: " + std::to_string(stats.errors)

@@ -35,6 +35,7 @@ int main()
             << "7 - Сменить папку\n"
             << "8 - Переключить скрытые файлы\n"
             << "9 - Запустить сортировку\n"
+            << "10 - Предпросмотр сортировки (dry-run)\n"
             << "11 - Добавить/изменить правило по фрагменту (фрагмент:папка или фрагмент:skip)\n"
             << "12 - Удалить правило по фрагменту (фрагмент)\n"
             << "0 - Выход\n"
@@ -114,6 +115,10 @@ int main()
         else if (choice == 9)
         {
             res = controller.execute(ActionType::RunSort);
+        }
+        else if (choice == 10)
+        {
+            res = controller.execute(ActionType::PreviewSort);
         }
         else if (choice == 11)
         {

@@ -36,4 +36,10 @@ namespace PathUtils
         }
         return result;
     }
+
+    inline std::string toLowerUtf8(const std::string& text)
+    {
+        std::wstring wideLower = toLowerWide(makePath(text).wstring());
+        return pathToString(std::filesystem::path(wideLower));
+    }
 }

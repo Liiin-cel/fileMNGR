@@ -14,7 +14,7 @@ struct SortStats {
 
 class Sorter {
 public:
-    static SortStats sortDirectory(const AppConfig& config, Logger& logger);
+    static SortStats sortDirectory(const AppConfig& config, Logger& logger, bool dryRun = false);
 
 private:
     static bool isHidden(const std::string& pathStr);
