@@ -14,6 +14,8 @@ enum class ActionType
     SaveConfig,
     SetRule,
     RemoveRule,
+    SetNameRule,
+    RemoveNameRule,
     RunSort,
     ListDir,
     ChangeDir,
@@ -57,6 +59,8 @@ private:
     CommandResult handleSaveConfig();
     CommandResult handleSetRule(const std::string& arg);
     CommandResult handleRemoveRule(const std::string& arg);
+    CommandResult handleSetNameRule(const std::string& arg);
+    CommandResult handleRemoveNameRule(const std::string& arg);
     CommandResult handleRunSort();
     CommandResult handleListDir(const std::string& targetPath);
     CommandResult handleChangeDir(const std::string& targetPath);

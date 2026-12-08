@@ -2,16 +2,6 @@
 #include <iostream>
 #include <string>
 
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
-
 namespace
 {
     bool readLineOrCancel(const std::string& prompt, std::string& out)
@@ -32,11 +22,6 @@ namespace
 
 int main()
 {
-#ifdef _WIN32
-    SetConsoleCP(CP_UTF8);
-    SetConsoleOutputCP(CP_UTF8);
-#endif
-
     Controller controller("Config.txt");
 
     while (controller.isRunning())
@@ -50,6 +35,8 @@ int main()
             << "7 - Сменить папку\n"
             << "8 - Переключить скрытые файлы\n"
             << "9 - Запустить сортировку\n"
+            << "11 - Добавить/изменить правило по фрагменту (фрагмент:папка или фрагмент:skip)\n"
+            << "12 - Удалить правило по фрагменту (фрагмент)\n"
             << "0 - Выход\n"
             << "> ";
 
@@ -127,6 +114,24 @@ int main()
         else if (choice == 9)
         {
             res = controller.execute(ActionType::RunSort);
+        }
+        else if (choice == 11)
+        {
+            std::string ruleArg;
+            if (!readLineOrCancel("Введите правило (фрагмент:папка или фрагмент:skip)", ruleArg))
+            {
+                continue;
+            }
+            res = controller.execute(ActionType::SetNameRule, ruleArg);
+        }
+        else if (choice == 12)
+        {
+            std::string fragArg;
+            if (!readLineOrCancel("Введите фрагмент имени для удаления", fragArg))
+            {
+                continue;
+            }
+            res = controller.execute(ActionType::RemoveNameRule, fragArg);
         }
         else if (choice == 0)
         {

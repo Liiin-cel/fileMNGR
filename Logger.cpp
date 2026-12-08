@@ -1,4 +1,5 @@
 #include "Logger.hpp"
+#include "PathUtils.hpp"
 
 #include <chrono>
 #include <ctime>
@@ -6,96 +7,31 @@
 #include <iostream>
 #include <sstream>
 
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
+using timepoint = std::chrono::system_clock::time_point;
 
 namespace
 {
-    std::wstring toWidePath(const std::string& text)
+    std::string currentTimestamp()
     {
-        if (text.empty())
-        {
-            return L"";
-        }
-        int len = MultiByteToWideChar(
-            CP_UTF8,
-            MB_ERR_INVALID_CHARS,
-            text.data(),
-            static_cast<int>(text.size()),
-            nullptr,
-            0
-        );
-        UINT cp = CP_UTF8;
-        DWORD flags = MB_ERR_INVALID_CHARS;
-        if (len <= 0)
-        {
-            cp = CP_ACP;
-            flags = 0;
-            len = MultiByteToWideChar(
-                cp,
-                flags,
-                text.data(),
-                static_cast<int>(text.size()),
-                nullptr,
-                0
-            );
-        }
-        if (len <= 0)
-        {
-            return std::wstring(text.begin(), text.end());
-        }
-        std::wstring out(static_cast<size_t>(len), L'\0');
-        MultiByteToWideChar(
-            cp,
-            flags,
-            text.data(),
-            static_cast<int>(text.size()),
-            &out[0],
-            len
-        );
-        return out;
+        timepoint now = std::chrono::system_clock::now();
+        std::time_t nowTime = std::chrono::system_clock::to_time_t(now);
+
+        std::tm localTm{};
+        localTm = *std::localtime(&nowTime);
+
+        std::ostringstream oss;
+        oss << std::put_time(&localTm, "%Y-%m-%d %H:%M:%S");
+        return oss.str();
     }
 }
-#endif
 
-using namespace std;
-using timepoint = std::chrono::system_clock::time_point;
-using namespace std::chrono;
-
-string currentTimestamp()
-{
-    timepoint now = system_clock::now();
-    time_t nowTime = system_clock::to_time_t(now);
-
-    tm localTm{};
-#if defined(_WIN32)
-    localtime_s(&localTm, &nowTime);
-#else
-    localtime_r(&nowTime, &localTm);
-#endif
-
-    ostringstream oss;
-    oss << put_time(&localTm, "%Y-%m-%d %H:%M:%S");
-    return oss.str();
-}
-
-Logger::Logger(const string& filename, bool printToConsole)
+Logger::Logger(const std::string& filename, bool printToConsole)
     : alsoPrintToConsole(printToConsole)
 {
-#ifdef _WIN32
-    logFile.open(toWidePath(filename), ios::app);
-#else
-    logFile.open(filename, ios::app);
-#endif
+    logFile.open(PathUtils::makePath(filename), std::ios::app);
     if (!logFile.is_open())
     {
-        cerr << "[ERROR] Не удалось открыть файл лога: " << filename << "\n";
+        std::cerr << "[ERROR] Не удалось открыть файл лога: " << filename << "\n";
     }
 }
 
@@ -104,9 +40,9 @@ Logger::~Logger()
     logFile.close();
 }
 
-void Logger::log(const string& level, const string& message)
+void Logger::log(const std::string& level, const std::string& message)
 {
-    string line = "[" + currentTimestamp() + "] [" + level + "] " + message;
+    std::string line = "[" + currentTimestamp() + "] [" + level + "] " + message;
 
     if (logFile.is_open())
     {
@@ -118,26 +54,26 @@ void Logger::log(const string& level, const string& message)
     {
         if (level == "ERROR")
         {
-            cerr << line << "\n";
+            std::cerr << line << "\n";
         }
         else
         {
-            cout << line << "\n";
+            std::cout << line << "\n";
         }
     }
 }
 
-void Logger::info(const string& message)
+void Logger::info(const std::string& message)
 {
     log("INFO", message);
 }
 
-void Logger::warn(const string& message)
+void Logger::warn(const std::string& message)
 {
     log("WARN", message);
 }
 
-void Logger::error(const string& message)
+void Logger::error(const std::string& message)
 {
     log("ERROR", message);
 }

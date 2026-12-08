@@ -1,18 +1,13 @@
 #include "Controller.hpp"
+#include "PathUtils.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <filesystem>
 #include <sstream>
 #include <system_error>
 
 #ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
+#define _HAS_STD_BYTE 0
 #include <windows.h>
 #endif
 
@@ -31,133 +26,15 @@ namespace
         return str.substr(first, (last - first + 1));
     }
 
-    std::string toLowerCopy(const std::string& str)
-    {
-        std::string out = str;
-        for (size_t i = 0; i < out.size(); ++i)
-        {
-            out[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(out[i])));
-        }
-        return out;
-    }
-
     std::string normalizeExt(const std::string& rawExt)
     {
-        std::string ext = toLowerCopy(trimCopy(rawExt));
+        std::string ext = PathUtils::toLowerAscii(trimCopy(rawExt));
         if (!ext.empty() && ext[0] != '.')
         {
             ext = "." + ext;
         }
         return ext;
     }
-
-#ifdef _WIN32
-    std::wstring decodeToWide(const std::string& text)
-    {
-        if (text.empty())
-        {
-            return L"";
-        }
-
-        int wideLen = MultiByteToWideChar(
-            CP_UTF8,
-            MB_ERR_INVALID_CHARS,
-            text.data(),
-            static_cast<int>(text.size()),
-            nullptr,
-            0
-        );
-
-        UINT codePage = CP_UTF8;
-        DWORD flags = MB_ERR_INVALID_CHARS;
-
-        if (wideLen <= 0)
-        {
-            codePage = CP_ACP;
-            flags = 0;
-            wideLen = MultiByteToWideChar(
-                codePage,
-                flags,
-                text.data(),
-                static_cast<int>(text.size()),
-                nullptr,
-                0
-            );
-        }
-
-        if (wideLen <= 0)
-        {
-            return std::wstring(text.begin(), text.end());
-        }
-
-        std::wstring wide(static_cast<size_t>(wideLen), L'\0');
-        MultiByteToWideChar(
-            codePage,
-            flags,
-            text.data(),
-            static_cast<int>(text.size()),
-            &wide[0],
-            wideLen
-        );
-        return wide;
-    }
-
-    std::string wideToUtf8(const std::wstring& wide)
-    {
-        if (wide.empty())
-        {
-            return "";
-        }
-
-        int utf8Len = WideCharToMultiByte(
-            CP_UTF8,
-            0,
-            wide.data(),
-            static_cast<int>(wide.size()),
-            nullptr,
-            0,
-            nullptr,
-            nullptr
-        );
-        if (utf8Len <= 0)
-        {
-            return "";
-        }
-
-        std::string out(static_cast<size_t>(utf8Len), '\0');
-        WideCharToMultiByte(
-            CP_UTF8,
-            0,
-            wide.data(),
-            static_cast<int>(wide.size()),
-            &out[0],
-            utf8Len,
-            nullptr,
-            nullptr
-        );
-        return out;
-    }
-
-    fs::path makePath(const std::string& rawPath)
-    {
-        return fs::path(decodeToWide(rawPath));
-    }
-
-    std::string pathToString(const fs::path& p)
-    {
-        return wideToUtf8(p.wstring());
-    }
-#else
-    fs::path makePath(const std::string& rawPath)
-    {
-        return fs::path(rawPath);
-    }
-
-    std::string pathToString(const fs::path& p)
-    {
-        return p.string();
-    }
-#endif
 }
 
 Controller::Controller(const std::string& configPath)
@@ -193,6 +70,10 @@ CommandResult Controller::execute(ActionType action, const std::string& arg)
         return handleSetRule(arg);
     case ActionType::RemoveRule:
         return handleRemoveRule(arg);
+    case ActionType::SetNameRule:
+        return handleSetNameRule(arg);
+    case ActionType::RemoveNameRule:
+        return handleRemoveNameRule(arg);
     case ActionType::RunSort:
         return handleRunSort();
     case ActionType::ListDir:
@@ -213,15 +94,21 @@ CommandResult Controller::handleShowConfig()
 {
     std::ostringstream out;
     out << "Текущая конфигурация:\n"
-        << "  root_path    = " << config_.rootPath << "\n"
-        << "  log_file     = " << config_.logFile << "\n"
-        << "  show_hidden  = " << (config_.showHidden ? "true" : "false") << "\n"
-        << "  default_sort = " << config_.defaultSort << "\n"
-        << "  правил       = " << config_.sortRules.size();
+        << "  root_path        = " << config_.rootPath << "\n"
+        << "  log_file         = " << config_.logFile << "\n"
+        << "  show_hidden      = " << (config_.showHidden ? "true" : "false") << "\n"
+        << "  default_sort     = " << config_.defaultSort << "\n"
+        << "  правил (расш.)   = " << config_.sortRules.size();
 
     for (const auto& rule : config_.sortRules)
     {
         out << "\n    " << rule.first << " -> " << rule.second;
+    }
+
+    out << "\n  правил (фрагмент)= " << config_.nameRules.size();
+    for (const auto& rule : config_.nameRules)
+    {
+        out << "\n    [" << rule.first << "] -> " << rule.second;
     }
 
     return CommandResult{ true, false, out.str() };
@@ -280,6 +167,45 @@ CommandResult Controller::handleRemoveRule(const std::string& arg)
     return CommandResult{ true, false, "Удалено правило для " + ext };
 }
 
+CommandResult Controller::handleSetNameRule(const std::string& arg)
+{
+    size_t colonPos = arg.find(':');
+    if (colonPos == std::string::npos)
+    {
+        return CommandResult{ false, false, "Формат правила: фрагмент:папка_или_skip" };
+    }
+
+    std::string fragment = trimCopy(arg.substr(0, colonPos));
+    std::string target = trimCopy(arg.substr(colonPos + 1));
+
+    if (fragment.empty() || target.empty())
+    {
+        return CommandResult{ false, false, "Некорректное правило. Укажите фрагмент имени и цель" };
+    }
+
+    config_.nameRules[fragment] = target;
+    logger_.info("Задано правило по фрагменту имени: '" + fragment + "' -> " + target);
+    return CommandResult{ true, false, "Правило по фрагменту сохранено в памяти: '" + fragment + "' -> " + target };
+}
+
+CommandResult Controller::handleRemoveNameRule(const std::string& arg)
+{
+    std::string fragment = trimCopy(arg);
+    if (fragment.empty())
+    {
+        return CommandResult{ false, false, "Укажите фрагмент имени для удаления правила" };
+    }
+
+    size_t erased = config_.nameRules.erase(fragment);
+    if (erased == 0)
+    {
+        return CommandResult{ false, false, "Правило для фрагмента не найдено: '" + fragment + "'" };
+    }
+
+    logger_.info("Удалено правило по фрагменту имени: '" + fragment + "'");
+    return CommandResult{ true, false, "Удалено правило для фрагмента '" + fragment + "'" };
+}
+
 CommandResult Controller::handleRunSort()
 {
     SortStats stats = Sorter::sortDirectory(config_, logger_);
@@ -301,7 +227,7 @@ CommandResult Controller::handleListDir(const std::string& targetPath)
 {
     std::string dirStr = targetPath.empty() ? config_.rootPath : targetPath;
     std::error_code ec;
-    fs::path dirPath = makePath(dirStr);
+    fs::path dirPath = PathUtils::makePath(dirStr);
 
     if (!fs::exists(dirPath, ec) || !fs::is_directory(dirPath, ec))
     {
@@ -322,7 +248,7 @@ CommandResult Controller::handleListDir(const std::string& targetPath)
         }
 
         const fs::directory_entry& entry = *it;
-        std::string name = pathToString(entry.path().filename());
+        std::string name = PathUtils::pathToString(entry.path().filename());
         bool hidden = (!name.empty() && name[0] == '.');
 
 #ifdef _WIN32
@@ -356,7 +282,7 @@ CommandResult Controller::handleListDir(const std::string& targetPath)
         });
 
     fs::path canonical = fs::weakly_canonical(dirPath, ec);
-    res.message = "Содержимое директории: " + pathToString(ec ? dirPath : canonical);
+    res.message = "Содержимое директории: " + PathUtils::pathToString(ec ? dirPath : canonical);
     return res;
 }
 
@@ -368,22 +294,22 @@ CommandResult Controller::handleChangeDir(const std::string& targetPath)
     }
 
     std::error_code ec;
-    fs::path base = makePath(config_.rootPath);
-    fs::path inputPath = makePath(targetPath);
+    fs::path base = PathUtils::makePath(config_.rootPath);
+    fs::path inputPath = PathUtils::makePath(targetPath);
     fs::path nextPath = inputPath.is_absolute()
         ? inputPath
         : (base / inputPath);
 
     if (!fs::exists(nextPath, ec) || !fs::is_directory(nextPath, ec))
     {
-        std::string failedStr = pathToString(nextPath);
+        std::string failedStr = PathUtils::pathToString(nextPath);
         logger_.warn("Не удалось сменить директорию на: " + failedStr);
         return CommandResult{ false, false, "Папка не существует: " + failedStr };
     }
 
     fs::path normalized = fs::weakly_canonical(nextPath, ec);
     fs::path finalPath = ec ? nextPath.lexically_normal() : normalized;
-    config_.rootPath = pathToString(finalPath);
+    config_.rootPath = PathUtils::pathToString(finalPath);
 
     logger_.info("Текущая директория изменена на: " + config_.rootPath);
     return CommandResult{ true, false, "Текущая директория: " + config_.rootPath };
