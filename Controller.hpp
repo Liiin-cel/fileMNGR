@@ -18,6 +18,7 @@ enum class ActionType
     RemoveNameRule,
     RunSort,
     PreviewSort,
+    UndoSort,
     ListDir,
     ChangeDir,
     ToggleHidden,
@@ -64,6 +65,7 @@ private:
     CommandResult handleRemoveNameRule(const std::string& arg);
     CommandResult handleRunSort();
     CommandResult handlePreviewSort();
+    CommandResult handleUndoSort();
     CommandResult handleListDir(const std::string& targetPath);
     CommandResult handleChangeDir(const std::string& targetPath);
     CommandResult handleToggleHidden();

@@ -78,6 +78,8 @@ CommandResult Controller::execute(ActionType action, const std::string& arg)
         return handleRunSort();
     case ActionType::PreviewSort:
         return handlePreviewSort();
+    case ActionType::UndoSort:
+        return handleUndoSort();
     case ActionType::ListDir:
         return handleListDir(arg);
     case ActionType::ChangeDir:
@@ -232,6 +234,23 @@ CommandResult Controller::handlePreviewSort()
     std::ostringstream out;
     out << "[DRY-RUN] Предпросмотр завершён (файлы не перемещались). Проверено: " << stats.scanned
         << ", к перемещению: " << stats.moved
+        << ", пропущено: " << stats.skipped
+        << ", ошибок: " << stats.errors;
+
+    CommandResult res;
+    res.ok = (stats.errors == 0);
+    res.message = out.str();
+    res.sortStats = stats;
+    return res;
+}
+
+CommandResult Controller::handleUndoSort()
+{
+    SortStats stats = Sorter::undoLastSort(config_, logger_);
+
+    std::ostringstream out;
+    out << "Откат завершён. Записей в журнале: " << stats.scanned
+        << ", возвращено: " << stats.moved
         << ", пропущено: " << stats.skipped
         << ", ошибок: " << stats.errors;
 
