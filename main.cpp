@@ -1,18 +1,148 @@
-#include "Config.hpp"
-#include "Logger.hpp"
-#include "Sorter.hpp"
+#include "Controller.hpp"
 #include <iostream>
+#include <string>
 
-int main() {
-    AppConfig cfg = Config::load("Config.txt");
-    Logger logger(cfg.logFile);
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
-    SortStats stats = Sorter::sortDirectory(cfg, logger);
+namespace
+{
+    bool readLineOrCancel(const std::string& prompt, std::string& out)
+    {
+        std::cout << prompt << " (Пустой Enter или 'b' для отмены): ";
+        if (!std::getline(std::cin, out))
+        {
+            return false;
+        }
+        if (out.empty() || out == "b")
+        {
+            std::cout << "Действие отменено, возврат в меню.\n";
+            return false;
+        }
+        return true;
+    }
+}
 
-    std::cout << "Проверено: " << stats.scanned
-              << ", перемещено: " << stats.moved
-              << ", пропущено: " << stats.skipped
-              << ", ошибок: " << stats.errors << "\n";
+int main()
+{
+#ifdef _WIN32
+    SetConsoleCP(CP_UTF8);
+    SetConsoleOutputCP(CP_UTF8);
+#endif
+
+    Controller controller("Config.txt");
+
+    while (controller.isRunning())
+    {
+        std::cout << "\n1 - Показать конфиг\n"
+            << "2 - Перезагрузить конфиг\n"
+            << "3 - Добавить/изменить правило (.ext:папка или .ext:skip)\n"
+            << "4 - Удалить правило (.ext)\n"
+            << "5 - Сохранить конфиг в файл\n"
+            << "6 - Показать содержимое папки\n"
+            << "7 - Сменить папку\n"
+            << "8 - Переключить скрытые файлы\n"
+            << "9 - Запустить сортировку\n"
+            << "0 - Выход\n"
+            << "> ";
+
+        int choice = -1;
+        if (!(std::cin >> choice))
+        {
+            std::cin.clear();
+            std::string junk;
+            std::getline(std::cin, junk);
+            continue;
+        }
+
+        std::string junk;
+        std::getline(std::cin, junk);
+
+        CommandResult res;
+        if (choice == 1)
+        {
+            res = controller.execute(ActionType::ShowConfig);
+        }
+        else if (choice == 2)
+        {
+            res = controller.execute(ActionType::ReloadConfig);
+        }
+        else if (choice == 3)
+        {
+            std::string ruleArg;
+            if (!readLineOrCancel("Введите правило (.ext:папка или .ext:skip)", ruleArg))
+            {
+                continue;
+            }
+            res = controller.execute(ActionType::SetRule, ruleArg);
+        }
+        else if (choice == 4)
+        {
+            std::string extArg;
+            if (!readLineOrCancel("Введите расширение для удаления", extArg))
+            {
+                continue;
+            }
+            res = controller.execute(ActionType::RemoveRule, extArg);
+        }
+        else if (choice == 5)
+        {
+            res = controller.execute(ActionType::SaveConfig);
+        }
+        else if (choice == 6)
+        {
+            res = controller.execute(ActionType::ListDir);
+            if (!res.message.empty())
+            {
+                std::cout << res.message << "\n";
+            }
+            for (const auto& entry : res.entries)
+            {
+                std::cout << (entry.isDirectory ? "[DIR]  " : "[FILE] ")
+                    << entry.name
+                    << (entry.isHidden ? " (hidden)" : "") << "\n";
+            }
+            continue;
+        }
+        else if (choice == 7)
+        {
+            std::string path;
+            if (!readLineOrCancel("Введите путь", path))
+            {
+                continue;
+            }
+            res = controller.execute(ActionType::ChangeDir, path);
+        }
+        else if (choice == 8)
+        {
+            res = controller.execute(ActionType::ToggleHidden);
+        }
+        else if (choice == 9)
+        {
+            res = controller.execute(ActionType::RunSort);
+        }
+        else if (choice == 0)
+        {
+            res = controller.execute(ActionType::Exit);
+        }
+        else
+        {
+            std::cout << "Неизвестный пункт\n";
+            continue;
+        }
+
+        if (!res.message.empty())
+        {
+            std::cout << res.message << "\n";
+        }
+    }
 
     return 0;
 }

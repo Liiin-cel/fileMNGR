@@ -18,17 +18,128 @@
 
 namespace fs = std::filesystem;
 
+namespace
+{
+#ifdef _WIN32
+    std::wstring decodeToWide(const std::string& text)
+    {
+        if (text.empty())
+        {
+            return L"";
+        }
+
+        int wideLen = MultiByteToWideChar(
+            CP_UTF8,
+            MB_ERR_INVALID_CHARS,
+            text.data(),
+            static_cast<int>(text.size()),
+            nullptr,
+            0
+        );
+
+        UINT codePage = CP_UTF8;
+        DWORD flags = MB_ERR_INVALID_CHARS;
+
+        if (wideLen <= 0)
+        {
+            codePage = CP_ACP;
+            flags = 0;
+            wideLen = MultiByteToWideChar(
+                codePage,
+                flags,
+                text.data(),
+                static_cast<int>(text.size()),
+                nullptr,
+                0
+            );
+        }
+
+        if (wideLen <= 0)
+        {
+            return std::wstring(text.begin(), text.end());
+        }
+
+        std::wstring wide(static_cast<size_t>(wideLen), L'\0');
+        MultiByteToWideChar(
+            codePage,
+            flags,
+            text.data(),
+            static_cast<int>(text.size()),
+            &wide[0],
+            wideLen
+        );
+        return wide;
+    }
+
+    std::string wideToUtf8(const std::wstring& wide)
+    {
+        if (wide.empty())
+        {
+            return "";
+        }
+
+        int utf8Len = WideCharToMultiByte(
+            CP_UTF8,
+            0,
+            wide.data(),
+            static_cast<int>(wide.size()),
+            nullptr,
+            0,
+            nullptr,
+            nullptr
+        );
+        if (utf8Len <= 0)
+        {
+            return "";
+        }
+
+        std::string out(static_cast<size_t>(utf8Len), '\0');
+        WideCharToMultiByte(
+            CP_UTF8,
+            0,
+            wide.data(),
+            static_cast<int>(wide.size()),
+            &out[0],
+            utf8Len,
+            nullptr,
+            nullptr
+        );
+        return out;
+    }
+
+    fs::path makePath(const std::string& rawPath)
+    {
+        return fs::path(decodeToWide(rawPath));
+    }
+
+    std::string pathToString(const fs::path& p)
+    {
+        return wideToUtf8(p.wstring());
+    }
+#else
+    fs::path makePath(const std::string& rawPath)
+    {
+        return fs::path(rawPath);
+    }
+
+    std::string pathToString(const fs::path& p)
+    {
+        return p.string();
+    }
+#endif
+}
+
 bool Sorter::isHidden(const std::string& pathStr)
 {
-    fs::path p(pathStr);
-    std::string name = p.filename().string();
+    fs::path p = makePath(pathStr);
+    std::string name = pathToString(p.filename());
     if (!name.empty() && name[0] == '.')
     {
         return true;
     }
 
 #ifdef _WIN32
-    DWORD attrs = GetFileAttributesA(pathStr.c_str());
+    DWORD attrs = GetFileAttributesW(p.wstring().c_str());
     if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_HIDDEN) != 0)
     {
         return true;
@@ -50,25 +161,26 @@ std::string Sorter::toLowerExtension(const std::string& ext)
 
 std::string Sorter::buildUniqueTargetPath(const std::string& targetDir, const std::string& filename)
 {
-    fs::path dirPath(targetDir);
-    fs::path candidate = dirPath / filename;
+    fs::path dirPath = makePath(targetDir);
+    fs::path basePath = makePath(filename);
+    fs::path candidate = dirPath / basePath;
 
-    if (!fs::exists(candidate))
+    std::error_code ec;
+    if (!fs::exists(candidate, ec))
     {
-        return candidate.string();
+        return pathToString(candidate);
     }
 
-    fs::path basePath(filename);
-    std::string stem = basePath.stem().string();
-    std::string ext = basePath.extension().string();
+    std::wstring stem = basePath.stem().wstring();
+    std::wstring ext = basePath.extension().wstring();
 
     for (size_t counter = 1;; ++counter)
     {
-        std::string nextName = stem + "_" + std::to_string(counter) + ext;
+        std::wstring nextName = stem + L"_" + std::to_wstring(counter) + ext;
         fs::path nextCandidate = dirPath / nextName;
-        if (!fs::exists(nextCandidate))
+        if (!fs::exists(nextCandidate, ec))
         {
-            return nextCandidate.string();
+            return pathToString(nextCandidate);
         }
     }
 }
@@ -78,7 +190,7 @@ SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger)
     SortStats stats;
     std::error_code ec;
 
-    fs::path root(config.rootPath);
+    fs::path root = makePath(config.rootPath);
     if (!fs::exists(root, ec) || !fs::is_directory(root, ec))
     {
         logger.error("Корневая папка не найдена или не является директорией: " + config.rootPath);
@@ -100,7 +212,7 @@ SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger)
         }
 
         const fs::directory_entry& entry = *it;
-        std::string entryPathStr = entry.path().string();
+        std::string entryPathStr = pathToString(entry.path());
 
         if (!config.showHidden && isHidden(entryPathStr))
         {
@@ -116,7 +228,7 @@ SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger)
 
         stats.scanned++;
 
-        std::string ext = toLowerExtension(entry.path().extension().string());
+        std::string ext = toLowerExtension(pathToString(entry.path().extension()));
         std::map<std::string, std::string>::const_iterator ruleIt = config.sortRules.find(ext);
         if (ruleIt == config.sortRules.end())
         {
@@ -124,7 +236,7 @@ SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger)
             continue;
         }
 
-        std::string filename = entry.path().filename().string();
+        std::string filename = pathToString(entry.path().filename());
         std::string targetName = ruleIt->second;
         std::string targetLower = toLowerExtension(targetName);
         if (targetLower == "skip")
@@ -134,20 +246,20 @@ SortStats Sorter::sortDirectory(const AppConfig& config, Logger& logger)
             continue;
         }
 
-        fs::path targetFolder = root / targetName;
+        fs::path targetFolder = root / makePath(targetName);
         if (!fs::exists(targetFolder, ec))
         {
             if (!fs::create_directories(targetFolder, ec))
             {
-                logger.error("Не удалось создать папку назначения '" + targetFolder.string() + "': " + ec.message());
+                logger.error("Не удалось создать папку назначения '" + pathToString(targetFolder) + "': " + ec.message());
                 stats.errors++;
                 ec.clear();
                 continue;
             }
         }
 
-        std::string destinationStr = buildUniqueTargetPath(targetFolder.string(), filename);
-        fs::path destinationPath(destinationStr);
+        std::string destinationStr = buildUniqueTargetPath(pathToString(targetFolder), filename);
+        fs::path destinationPath = makePath(destinationStr);
 
         fs::rename(entry.path(), destinationPath, ec);
         if (ec)
